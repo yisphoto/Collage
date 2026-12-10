@@ -60,7 +60,7 @@ h1{font-size:clamp(28px,5vw,44px);line-height:1.05;margin:0;font-weight:700;text
 <section class="band" style="padding-top:0">
   <div class="drop" id="drop">
     <label class="pri">+ העלאת תמונות<input type="file" id="file" accept="image/*" multiple></label>
-    <span id="loadMsg" class="note">אפשר גם לגרור תמונות לכאן</span>
+    <span id="loadMsg" class="note" style="font-size:16px;color:var(--ink)" role="status">אפשר גם לגרור תמונות לכאן</span>
   </div>
   <div class="strip" id="strip" aria-label="התמונות שהועלו"></div>
   <div class="note" id="stripNote">תמונות לדוגמה. העלה את שלך והן יוחלפו. גוררים תמונה בפס כדי לשנות את הסדר.</div>
@@ -181,26 +181,35 @@ function makeSample(i){
 }
 for(let i=0;i<10;i++)addCanvas(makeSample(i));
 
-function scaled(src,w,h){const k=Math.min(1,2200/Math.max(w,h)),c=document.createElement('canvas');
-  c.width=Math.max(1,Math.round(w*k));c.height=Math.max(1,Math.round(h*k));c.getContext('2d').drawImage(src,0,0,c.width,c.height);return c}
-function viaImg(f){return new Promise((ok,no)=>{const u=URL.createObjectURL(f),img=new Image();
-  img.onload=()=>{try{ok(scaled(img,img.naturalWidth,img.naturalHeight))}catch(e){no(e)}URL.revokeObjectURL(u)};
-  img.onerror=()=>{URL.revokeObjectURL(u);no(new Error('img'))};img.src=u})}
+const MAXPX=1600,tmp=document.createElement('canvas');
+const timeout=(p,ms)=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(new Error('timeout')),ms))]);
+function loadImg(u){return new Promise((ok,no)=>{const im=new Image();im.onload=()=>ok(im);im.onerror=()=>no(new Error('img'));im.src=u})}
+async function shrink(src,w,h){
+  const k=Math.min(1,MAXPX/Math.max(w,h));tmp.width=Math.max(1,Math.round(w*k));tmp.height=Math.max(1,Math.round(h*k));
+  tmp.getContext('2d').drawImage(src,0,0,tmp.width,tmp.height);
+  const blob=await new Promise(r=>tmp.toBlob(r,'image/jpeg',.9));tmp.width=tmp.height=1;
+  if(!blob)throw new Error('blob');
+  const im=await loadImg(URL.createObjectURL(blob));im.width=im.naturalWidth;im.height=im.naturalHeight;return im;
+}
 async function decodeFile(f){
-  if(window.createImageBitmap){try{const b=await createImageBitmap(f,{imageOrientation:'from-image'});const c=scaled(b,b.width,b.height);b.close&&b.close();return c}catch(e){}}
-  return viaImg(f);
+  const u=URL.createObjectURL(f);
+  try{const im=await timeout(loadImg(u),20000);return await shrink(im,im.naturalWidth,im.naturalHeight)}
+  catch(e){
+    if(!window.createImageBitmap)throw e;
+    const b=await timeout(createImageBitmap(f),20000);try{return await shrink(b,b.width,b.height)}finally{b.close&&b.close()}
+  }finally{URL.revokeObjectURL(u)}
 }
 let busy=false;
 async function loadFiles(list){
   const files=[...(list||[])].filter(f=>!f.type||f.type.startsWith('image/')||/\.(jpe?g|png|webp|gif|heic|heif)$/i.test(f.name));
   if(!files.length){$('loadMsg').textContent='לא התקבלו תמונות. נסה לבחור שוב';return}
-  if(busy)return;busy=true;
+  if(busy){$('loadMsg').textContent='עדיין טוען את הקודמות, רגע…';return}busy=true;
   let n=0,bad=0;const got=[];
-  for(const f of files){
+  try{for(const f of files){
     $('loadMsg').textContent=`טוען ${++n} מתוך ${files.length}…`;
-    try{got.push(await decodeFile(f))}catch(e){bad++}
-  }
-  busy=false;
+    try{got.push(await decodeFile(f))}catch(e){bad++;console.log(e)}
+    await new Promise(r=>setTimeout(r,0));
+  }}finally{busy=false}
   if(got.length){
     if(samples){photos=[];samples=false;$('stripNote').textContent='גוררים תמונה בפס כדי לשנות את הסדר. ✕ מסיר אותה.'}
     got.forEach(addCanvas);build();
@@ -298,8 +307,10 @@ rng('gap','gap','gapV');rng('rad','rad','radV');
 $('hero').checked=S.hero;$('hero').onchange=e=>{S.hero=e.target.checked;keep();build()};
 $('name').value=S.name;$('name').oninput=e=>{S.name=e.target.value;keep()};
 $('shuffle').onclick=()=>{for(let i=photos.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[photos[i],photos[j]]=[photos[j],photos[i]]}build()};
-const onPick=e=>{const fs=[...(e.target.files||[])];if(!fs.length)return;$('loadMsg').textContent=`קיבלתי ${fs.length} קבצים…`;e.target.value='';loadFiles(fs)};
+const onPick=e=>{const fs=[...(e.target.files||[])];if(!fs.length)return;$('loadMsg').textContent=`קיבלתי ${fs.length} קבצים…`;setTimeout(()=>{e.target.value=''},0);loadFiles(fs)};
 $('file').addEventListener('change',onPick);
+window.addEventListener('error',e=>{$('loadMsg').textContent='שגיאה: '+(e.message||'')});
+window.addEventListener('unhandledrejection',e=>{$('loadMsg').textContent='שגיאה: '+((e.reason&&e.reason.message)||'')});
 window.addEventListener('error',e=>{$('loadMsg').textContent='שגיאה: '+(e.message||'')});
 const d=$('drop');['dragenter','dragover'].forEach(t=>d.addEventListener(t,e=>{e.preventDefault();d.classList.add('over')}));
 ['dragleave','drop'].forEach(t=>d.addEventListener(t,e=>{e.preventDefault();d.classList.remove('over')}));
