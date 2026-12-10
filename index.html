@@ -153,20 +153,31 @@ function makeSample(i){
 }
 for(let i=0;i<10;i++)addCanvas(makeSample(i));
 
-async function loadFiles(files){
-  files=[...files].filter(f=>f.type.startsWith('image/'));if(!files.length)return;
-  if(samples){photos=[];samples=false;$('stripNote').textContent='לחיצה על תמונה בפס הופכת אותה לשער. ✕ מסיר אותה.'}
-  let n=0;
+function scaled(src,w,h){const k=Math.min(1,2200/Math.max(w,h)),c=document.createElement('canvas');
+  c.width=Math.max(1,Math.round(w*k));c.height=Math.max(1,Math.round(h*k));c.getContext('2d').drawImage(src,0,0,c.width,c.height);return c}
+function viaImg(f){return new Promise((ok,no)=>{const u=URL.createObjectURL(f),img=new Image();
+  img.onload=()=>{try{ok(scaled(img,img.naturalWidth,img.naturalHeight))}catch(e){no(e)}URL.revokeObjectURL(u)};
+  img.onerror=()=>{URL.revokeObjectURL(u);no(new Error('img'))};img.src=u})}
+async function decodeFile(f){
+  if(window.createImageBitmap){try{const b=await createImageBitmap(f,{imageOrientation:'from-image'});const c=scaled(b,b.width,b.height);b.close&&b.close();return c}catch(e){}}
+  return viaImg(f);
+}
+let busy=false;
+async function loadFiles(list){
+  const files=[...(list||[])].filter(f=>!f.type||f.type.startsWith('image/')||/\.(jpe?g|png|webp|gif|heic|heif)$/i.test(f.name));
+  if(!files.length){$('loadMsg').textContent='לא התקבלו תמונות. נסה לבחור שוב';return}
+  if(busy)return;busy=true;
+  let n=0,bad=0;const got=[];
   for(const f of files){
     $('loadMsg').textContent=`טוען ${++n} מתוך ${files.length}…`;
-    const url=URL.createObjectURL(f);
-    try{const img=new Image();img.src=url;await img.decode();
-      const k=Math.min(1,2200/Math.max(img.naturalWidth,img.naturalHeight)),c=document.createElement('canvas');
-      c.width=Math.round(img.naturalWidth*k);c.height=Math.round(img.naturalHeight*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);addCanvas(c);
-    }catch(e){console.log('skip',f.name)}
-    URL.revokeObjectURL(url);
+    try{got.push(await decodeFile(f))}catch(e){bad++}
   }
-  $('loadMsg').textContent=`${photos.length} תמונות נטענו`;build();
+  busy=false;
+  if(got.length){
+    if(samples){photos=[];samples=false;$('stripNote').textContent='לחיצה על תמונה בפס הופכת אותה לשער. ✕ מסיר אותה.'}
+    got.forEach(addCanvas);build();
+  }
+  $('loadMsg').textContent=got.length?`נטענו ${got.length} תמונות${bad?`, ${bad} לא נפתחו`:''}`:`אף תמונה לא נפתחה (${bad}). אם אלה קבצי HEIC, נסה לבחור מהגלריה כ־JPG`;
 }
 
 function* perms(a){if(a.length<2){yield a;return}for(let i=0;i<a.length;i++){const r=[...a.slice(0,i),...a.slice(i+1)];for(const p of perms(r))yield [a[i],...p]}}
@@ -255,7 +266,9 @@ rng('gap','gap','gapV');rng('rad','rad','radV');
 $('hero').checked=S.hero;$('hero').onchange=e=>{S.hero=e.target.checked;keep();build()};
 $('name').value=S.name;$('name').oninput=e=>{S.name=e.target.value;keep()};
 $('shuffle').onclick=()=>{for(let i=photos.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[photos[i],photos[j]]=[photos[j],photos[i]]}build()};
-$('file').onchange=e=>{loadFiles(e.target.files);e.target.value=''};
+const onPick=e=>{const fs=[...(e.target.files||[])];if(!fs.length)return;$('loadMsg').textContent=`קיבלתי ${fs.length} קבצים…`;e.target.value='';loadFiles(fs)};
+$('file').addEventListener('change',onPick);
+window.addEventListener('error',e=>{$('loadMsg').textContent='שגיאה: '+(e.message||'')});
 const d=$('drop');['dragenter','dragover'].forEach(t=>d.addEventListener(t,e=>{e.preventDefault();d.classList.add('over')}));
 ['dragleave','drop'].forEach(t=>d.addEventListener(t,e=>{e.preventDefault();d.classList.remove('over')}));
 d.addEventListener('drop',e=>loadFiles(e.dataTransfer.files));
