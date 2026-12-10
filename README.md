@@ -2,4 +2,4 @@
 
 כלי שהופך תמונות מאירוע לקולאז׳ים לקרוסלה באינסטגרם. הכל קורה בדפדפן, התמונות לא נשלחות לשום שרת.
 
-https://yisphoto.github.io/collage/
+https://yisphoto.github.io/Collage/
