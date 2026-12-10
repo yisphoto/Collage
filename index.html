@@ -47,11 +47,14 @@ h1{font-size:clamp(28px,5vw,44px);line-height:1.05;margin:0;font-weight:700;text
 .th .x{position:absolute;top:3px;left:3px;width:24px;height:24px;min-height:0;padding:0;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:#fff;font-size:14px;line-height:24px}
 .th.hero{outline:3px solid var(--acc);outline-offset:-3px}
 .note{font-size:13px;color:var(--mute)}
+.th .num{position:absolute;bottom:3px;right:3px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:rgba(0,0,0,.65);color:#fff;font-size:12px;line-height:20px;text-align:center;pointer-events:none}
+.th.ghost{opacity:.35}.th.drag{transform:scale(1.08)}
+#strip .th{touch-action:pan-x}
 </style>
 <header class="band top">
   <div>
     <h1>קולאז'ים לאינסטגרם</h1>
-    <p>מעלים תמונות מאירוע, והקולאז'ים מוכנים לקרוסלה. לוחצים על תמונה ואז על תמונה אחרת כדי להחליף ביניהן.</p>
+    <p>מעלים תמונות מאירוע, והקולאז'ים מוכנים לקרוסלה. לחיצה על תמונה ואז על אחרת מחליפה ביניהן. לחיצה כפולה פותחת עריכה: הזזה, זום ועוד.</p>
   </div>
 </header>
 <section class="band" style="padding-top:0">
@@ -60,7 +63,7 @@ h1{font-size:clamp(28px,5vw,44px);line-height:1.05;margin:0;font-weight:700;text
     <span id="loadMsg" class="note">אפשר גם לגרור תמונות לכאן</span>
   </div>
   <div class="strip" id="strip" aria-label="התמונות שהועלו"></div>
-  <div class="note" id="stripNote">תמונות לדוגמה. העלה את שלך והן יוחלפו. לחיצה על תמונה בפס הופכת אותה לשער.</div>
+  <div class="note" id="stripNote">תמונות לדוגמה. העלה את שלך והן יוחלפו. גוררים תמונה בפס כדי לשנות את הסדר.</div>
 </section>
 
 <style>
@@ -115,7 +118,31 @@ input[type=text]{width:100%;min-height:44px;border:1px solid var(--line);border-
   </section>
 </main>
 
+<style>
+#ed{position:fixed;inset:0;z-index:10;background:rgba(10,10,10,.92);color:#fff;display:grid;grid-template-rows:minmax(0,1fr) auto;padding:12px max(3vw,12px) calc(12px + env(safe-area-inset-bottom))}
+#ed[hidden]{display:none}
+#ed .stage{display:grid;place-items:center;min-height:0}
+#edc{max-width:100%;max-height:100%;width:auto;height:auto;touch-action:none;cursor:grab;border-radius:6px}
+#ed .ctl{display:grid;gap:10px;max-width:560px;width:100%;margin:10px auto 0}
+#ed .ctl label{display:grid;grid-template-columns:5.5em minmax(0,1fr);align-items:center;gap:8px;font-size:14px}
+#ed .btns{display:flex;flex-wrap:wrap;gap:8px}
+#ed .btns button{flex:1 1 auto;background:#2a2a2a;border-color:#444;color:#fff}
+#ed .btns button[aria-pressed=true]{background:#fff;color:#111}
+#ed .btns .pri{background:var(--acc);border-color:var(--acc)}
+#ed .hint{font-size:13px;color:#bbb;text-align:center}
+</style>
+<div id="ed" hidden role="dialog" aria-label="עריכת תמונה">
+  <div class="stage"><canvas id="edc"></canvas></div>
+  <div class="ctl">
+    <div class="hint">גוררים כדי להזיז · צובטים או משתמשים בפס כדי לעשות זום</div>
+    <label>זום<input type="range" id="eZ" min="1" max="5" step="0.01"></label>
+    <label>בהירות<input type="range" id="eB" min="0.5" max="1.6" step="0.01"></label>
+    <label>ניגודיות<input type="range" id="eC" min="0.6" max="1.6" step="0.01"></label>
+    <div class="btns"><button id="eF" aria-pressed="false">היפוך</button><button id="eW" aria-pressed="false">שחור־לבן</button><button id="eR">איפוס</button><button class="pri" id="eD">סיום</button></div>
+  </div>
+</div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.2/Sortable.min.js"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -139,7 +166,8 @@ const keep=()=>{try{localStorage.setItem('collageS',JSON.stringify(S))}catch(e){
 const byId=id=>photos.find(p=>p.id===id);
 
 function thumbOf(c){const t=document.createElement('canvas'),k=160/Math.max(c.width,c.height);t.width=Math.round(c.width*k);t.height=Math.round(c.height*k);t.getContext('2d').drawImage(c,0,0,t.width,t.height);return t.toDataURL('image/jpeg',.8)}
-function addCanvas(c){photos.push({id:++uid,c,a:c.width/c.height,t:thumbOf(c)})}
+const E0=()=>({z:1,fx:.5,fy:.4,flip:false,bw:false,br:1,ct:1});
+function addCanvas(c){photos.push({id:++uid,c,a:c.width/c.height,t:thumbOf(c),e:E0()})}
 function makeSample(i){
   const dims=[[800,1200],[1200,800],[960,1200],[1200,800],[800,1200],[1000,1000],[1200,800],[800,1200]][i%8];
   const c=document.createElement('canvas');[c.width,c.height]=dims;const x=c.getContext('2d');
@@ -174,7 +202,7 @@ async function loadFiles(list){
   }
   busy=false;
   if(got.length){
-    if(samples){photos=[];samples=false;$('stripNote').textContent='לחיצה על תמונה בפס הופכת אותה לשער. ✕ מסיר אותה.'}
+    if(samples){photos=[];samples=false;$('stripNote').textContent='גוררים תמונה בפס כדי לשנות את הסדר. ✕ מסיר אותה.'}
     got.forEach(addCanvas);build();
   }
   $('loadMsg').textContent=got.length?`נטענו ${got.length} תמונות${bad?`, ${bad} לא נפתחו`:''}`:`אף תמונה לא נפתחה (${bad}). אם אלה קבצי HEIC, נסה לבחור מהגלריה כ־JPG`;
@@ -204,9 +232,10 @@ function draw(cv,s,W,mark){
   s.cells.forEach((r,i)=>{const p=byId(s.ids[i]);if(!p)return;
     const cx=g+r[0]*A,cy=g+r[1]*B,cw=r[2]*A-g,ch=r[3]*B-g;if(cw<=0||ch<=0)return;
     x.save();rr(x,cx,cy,cw,ch,S.rad*k);x.clip();
-    const img=p.c,cr=cw/ch;let sw,sh,sx,sy;
-    if(p.a>cr){sh=img.height;sw=sh*cr;sx=(img.width-sw)/2;sy=0}else{sw=img.width;sh=sw/cr;sx=0;sy=(img.height-sh)*.4}
-    x.drawImage(img,sx,sy,sw,sh,cx,cy,cw,ch);x.restore();
+    const img=p.c,e=p.e,sc=Math.max(cw/img.width,ch/img.height)*e.z,dw=img.width*sc,dh=img.height*sc,dx=cx+(cw-dw)*e.fx,dy=cy+(ch-dh)*e.fy;
+    if(e.bw||e.br!==1||e.ct!==1)x.filter=`brightness(${e.br}) contrast(${e.ct}) grayscale(${e.bw?1:0})`;
+    if(e.flip){x.translate(dx+dw/2,0);x.scale(-1,1);x.translate(-(dx+dw/2),0)}
+    x.drawImage(img,dx,dy,dw,dh);x.restore();
     if(mark===i){x.lineWidth=Math.max(4,8*k);x.strokeStyle='#ff4d2e';rr(x,cx+2,cy+2,cw-4,ch-4,S.rad*k);x.stroke()}
   });
 }
@@ -215,7 +244,7 @@ function hit(s,e,cv){const b=cv.getBoundingClientRect(),px=(e.clientX-b.left)/b.
 
 function renderAll(){
   unready();
-  $('strip').innerHTML=photos.map((p,i)=>`<div class="th${S.hero&&i===0&&photos.length>1?' hero':''}"><button class="th" data-f="${p.id}" aria-label="הפוך לשער" style="width:72px;height:72px"><img src="${p.t}" alt=""></button><button class="x" data-x="${p.id}" aria-label="הסר">✕</button></div>`).join('');
+  $('strip').innerHTML=photos.map((p,i)=>`<div class="th${S.hero&&i===0&&photos.length>1?' hero':''}" data-id="${p.id}"><img src="${p.t}" alt="תמונה ${i+1}" draggable="false"><span class="num">${i+1}</span><button class="x" data-x="${p.id}" aria-label="הסר">✕</button></div>`).join('');
   $('count').textContent=`${slides.length} קולאז'ים · ${photos.length} תמונות`;
   $('warn').textContent=slides.length>20?'אינסטגרם מגביל קרוסלה ל־20 שקופיות':'';
   $('grid').innerHTML=slides.map((s,i)=>`<div class="sl"><canvas data-s="${i}" aria-label="קולאז' ${i+1}"></canvas><div class="acts"><span class="n">${i+1}</span>${s.opts.length>1?`<button data-v="${i}">פריסה אחרת</button>`:''}<button data-d="${i}">${canShare?'שיתוף':'שמירה'}</button></div></div>`).join('');
@@ -224,10 +253,13 @@ function renderAll(){
 function unready(){ready=null;$('shareAll').textContent='שיתוף הכל לאינסטגרם'}
 function redraw(i){unready();const cv=document.querySelector(`#grid canvas[data-s="${i}"]`);if(cv)draw(cv,slides[i],540,sel&&sel.s===i?sel.i:-1)}
 
+let tap=null;
 $('grid').addEventListener('click',async e=>{
   const t=e.target;
   if(t.tagName==='CANVAS'){const si=+t.dataset.s,ci=hit(slides[si],e,t);if(ci<0)return;
-    if(!sel){sel={s:si,i:ci};redraw(si);$('status').textContent='עכשיו לחץ על התמונה שאיתה להחליף';return}
+    const now=Date.now();if(tap&&tap.s===si&&tap.i===ci&&now-tap.t<420){tap=null;sel=null;redraw(si);$('status').textContent='';openEd(si,ci);return}
+    tap={s:si,i:ci,t:now};
+    if(!sel){sel={s:si,i:ci};redraw(si);$('status').textContent='עכשיו לחץ על התמונה שאיתה להחליף (לחיצה כפולה = עריכה)';return}
     const a=sel;sel=null;
     if(a.s!==si||a.i!==ci){const A=slides[a.s].ids,B=slides[si].ids;[A[a.i],B[ci]]=[B[ci],A[a.i]]}
     redraw(a.s);redraw(si);$('status').textContent='';return}
@@ -237,7 +269,7 @@ $('grid').addEventListener('click',async e=>{
 $('strip').addEventListener('click',e=>{
   const x=e.target.closest('[data-x]'),f=e.target.closest('[data-f]');
   if(x){photos=photos.filter(p=>p.id!==+x.dataset.x);build();return}
-  if(f){const i=photos.findIndex(p=>p.id===+f.dataset.f);if(i>0){photos.unshift(...photos.splice(i,1));if(!S.hero){S.hero=true;$('hero').checked=true;keep()}build()}}
+  if(false&&f){const i=photos.findIndex(p=>p.id===+f.dataset.f);if(i>0){photos.unshift(...photos.splice(i,1));if(!S.hero){S.hero=true;$('hero').checked=true;keep()}build()}}
 });
 
 const fname=()=>(S.name.trim().replace(/[^\p{L}\p{N} _-]/gu,'').replace(/\s+/g,'-')||'collage');
@@ -272,6 +304,35 @@ window.addEventListener('error',e=>{$('loadMsg').textContent='שגיאה: '+(e.m
 const d=$('drop');['dragenter','dragover'].forEach(t=>d.addEventListener(t,e=>{e.preventDefault();d.classList.add('over')}));
 ['dragleave','drop'].forEach(t=>d.addEventListener(t,e=>{e.preventDefault();d.classList.remove('over')}));
 d.addEventListener('drop',e=>loadFiles(e.dataTransfer.files));
+if(window.Sortable)Sortable.create($('strip'),{animation:150,delay:180,delayOnTouchOnly:true,filter:'.x',preventOnFilter:false,ghostClass:'ghost',chosenClass:'drag',
+  onEnd(){const ord=[...$('strip').children].map(d=>+d.dataset.id);photos.sort((a,b)=>ord.indexOf(a.id)-ord.indexOf(b.id));build()}});
+
+let ed=null;const edc=$('edc');
+function geo(sl,i,W){const Ht=Math.round(W*H()/1080),g=S.gap*W/1080,r=sl.cells[i],A=W-g,B=Ht-g;return{cw:r[2]*A-g,ch:r[3]*B-g}}
+function edP(){return byId(slides[ed.s].ids[ed.i])}
+function edDraw(){draw(edc,slides[ed.s],900,ed.i)}
+function edSync(){const e=edP().e;$('eZ').value=e.z;$('eB').value=e.br;$('eC').value=e.ct;$('eF').setAttribute('aria-pressed',e.flip);$('eW').setAttribute('aria-pressed',e.bw)}
+function openEd(s,i){ed={s,i,pts:new Map(),d0:0,z0:1};$('ed').hidden=false;edSync();edDraw()}
+function closeEd(){const s=ed.s;ed=null;$('ed').hidden=true;redraw(s);for(let k=0;k<slides.length;k++)if(k!==s&&slides[k].ids.some(id=>slides[s].ids.includes(id)))redraw(k)}
+const cl=v=>Math.min(1,Math.max(0,v));
+function pan(dx,dy){const p=edP(),e=p.e,{cw,ch}=geo(slides[ed.s],ed.i,900),sc=Math.max(cw/p.c.width,ch/p.c.height)*e.z,ox=cw-p.c.width*sc,oy=ch-p.c.height*sc;
+  if(ox<-.5)e.fx=cl(e.fx+dx/ox);if(oy<-.5)e.fy=cl(e.fy+dy/oy);edDraw()}
+function setZ(z){edP().e.z=Math.min(5,Math.max(1,z));$('eZ').value=edP().e.z;edDraw()}
+edc.addEventListener('pointerdown',e=>{edc.setPointerCapture(e.pointerId);ed.pts.set(e.pointerId,[e.clientX,e.clientY]);if(ed.pts.size===2){const [a,b]=[...ed.pts.values()];ed.d0=Math.hypot(a[0]-b[0],a[1]-b[1]);ed.z0=edP().e.z}});
+edc.addEventListener('pointermove',e=>{if(!ed||!ed.pts.has(e.pointerId))return;const prev=ed.pts.get(e.pointerId);ed.pts.set(e.pointerId,[e.clientX,e.clientY]);
+  if(ed.pts.size===1){const k=edc.width/edc.getBoundingClientRect().width;pan((e.clientX-prev[0])*k,(e.clientY-prev[1])*k)}
+  else if(ed.pts.size===2&&ed.d0){const [a,b]=[...ed.pts.values()];setZ(ed.z0*Math.hypot(a[0]-b[0],a[1]-b[1])/ed.d0)}});
+['pointerup','pointercancel'].forEach(t=>edc.addEventListener(t,e=>{if(ed){ed.pts.delete(e.pointerId);ed.d0=0}}));
+edc.addEventListener('wheel',e=>{e.preventDefault();setZ(edP().e.z*(e.deltaY<0?1.08:1/1.08))},{passive:false});
+$('eZ').oninput=e=>setZ(+e.target.value);
+$('eB').oninput=e=>{edP().e.br=+e.target.value;edDraw()};
+$('eC').oninput=e=>{edP().e.ct=+e.target.value;edDraw()};
+$('eF').onclick=()=>{const e=edP().e;e.flip=!e.flip;edSync();edDraw()};
+$('eW').onclick=()=>{const e=edP().e;e.bw=!e.bw;edSync();edDraw()};
+$('eR').onclick=()=>{edP().e=E0();edSync();edDraw()};
+$('eD').onclick=closeEd;
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&ed)closeEd()});
+
 build();
 
 }
